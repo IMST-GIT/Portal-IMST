@@ -42,7 +42,6 @@
         text-decoration: none;
       }
 
-      /* ===== Page head ===== */
       .page {
         max-width: 980px;
         margin: 0 auto;
@@ -83,7 +82,6 @@
         margin-top: 2px;
       }
 
-      /* ===== View tabs ===== */
       .view-tabs {
         display: flex;
         gap: 4px;
@@ -109,7 +107,6 @@
         border-color: var(--blue);
       }
 
-      /* ===== Stat strip ===== */
       .stats {
         display: flex;
         gap: 0;
@@ -171,7 +168,6 @@
         font-weight: 500;
       }
 
-      /* signature: door-plate slider status */
       .plate {
         display: flex;
         align-items: center;
@@ -244,7 +240,6 @@
         font-variant-numeric: tabular-nums;
       }
 
-      /* ===== Weekly view ===== */
       .week-day {
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -456,8 +451,8 @@
 
     <script>
       const SHEET_ID = "1MXLkqe4ypC1OMQSbya1XAplL5dea0Y6dwC0qgUvKOBg";
-      const SHEET_NAME = "Form Responses 1";
-      const GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}`;
+      const GID = "289364492";
+      const GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${GID}`;
 
       function pad(n) {
         return String(n).padStart(2, "0");
@@ -518,10 +513,71 @@
       function fmtTime(d) {
         return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
       }
+      // jam saja untuk rapat yang mulai & selesai hari ini; selain itu sertakan tanggal
+      function fmtRange(b) {
+        const todayKey = new Date().toDateString();
+        const sameDay = b.start.toDateString() === b.end.toDateString();
+        const dm = (x) => `${x.getDate()} ${MONTHS_SHORT[x.getMonth()]}`;
+        if (sameDay && b.start.toDateString() === todayKey) {
+          return `${fmtTime(b.start)}–${fmtTime(b.end)}`;
+        }
+        if (sameDay) {
+          return `${dm(b.start)}<br>${fmtTime(b.start)}–${fmtTime(b.end)}`;
+        }
+        return `${dm(b.start)} ${fmtTime(b.start)}<br>s/d ${dm(b.end)} ${fmtTime(b.end)}`;
+      }
       function escapeHtml(str) {
         const div = document.createElement("div");
         div.textContent = str;
         return div.innerHTML;
+      }
+
+      function expandBookings(list) {
+        const out = [];
+        list.forEach((b) => {
+          const d0 = new Date(
+            b.start.getFullYear(),
+            b.start.getMonth(),
+            b.start.getDate(),
+          );
+          const d1 = new Date(
+            b.end.getFullYear(),
+            b.end.getMonth(),
+            b.end.getDate(),
+          );
+          const days = Math.round((d1 - d0) / 86400000) + 1;
+          const startMin = b.start.getHours() * 60 + b.start.getMinutes();
+          const endMin = b.end.getHours() * 60 + b.end.getMinutes();
+          if (days <= 1 || days > 31 || endMin <= startMin) {
+            out.push(b);
+            return;
+          }
+          for (let i = 0; i < days; i++) {
+            const day = new Date(d0);
+            day.setDate(d0.getDate() + i);
+            out.push({
+              ...b,
+              start: new Date(
+                day.getFullYear(),
+                day.getMonth(),
+                day.getDate(),
+                b.start.getHours(),
+                b.start.getMinutes(),
+              ),
+              end: new Date(
+                day.getFullYear(),
+                day.getMonth(),
+                day.getDate(),
+                b.end.getHours(),
+                b.end.getMinutes(),
+              ),
+              multiDay: true,
+              dayNo: i + 1,
+              dayTotal: days,
+            });
+          }
+        });
+        return out;
       }
 
       async function fetchBookings() {
@@ -550,7 +606,7 @@
             agenda: get(5) || "",
           });
         }
-        return bookings;
+        return expandBookings(bookings);
       }
 
       const ROOMS = [
@@ -567,9 +623,9 @@
           note: "",
         },
         {
-          key: "batara",
+          key: "kecil",
           name: "Ruang Rapat Kecil",
-          capacity: null,
+          capacity: 8,
           note: "Kantor Ringroad",
         },
       ];
@@ -577,14 +633,13 @@
       function matchRoomKey(rawRoomName) {
         const s = (rawRoomName || "").toLowerCase();
         if (s.includes("direksi")) return "direksi";
+        if (s.includes("warehouse") || /\bwh\b/.test(s)) return "warehouse";
         if (
-          s.includes("warehouse") ||
-          s.includes(" wh ") ||
-          s.includes(" wh") ||
-          s.endsWith("wh")
+          s.includes("kecil") ||
+          s.includes("ringroad") ||
+          s.includes("ring road")
         )
-          return "warehouse";
-        if (s.includes("batara") || s.includes("kresna") || s.includes("kecil")) return "batara";
+          return "kecil";
         return null;
       }
 
@@ -596,9 +651,9 @@
           const roomBookings = bookings.filter(
             (b) => matchRoomKey(b.room) === roomDef.key,
           );
-          const current = roomBookings.find(
-            (b) => b.start <= now && now <= b.end,
-          );
+          const current = roomBookings
+            .filter((b) => b.start <= now && now <= b.end)
+            .sort((a, b) => b.start - a.start)[0];
           let next = null;
           if (!current) {
             const upcoming = roomBookings
@@ -663,9 +718,9 @@
           const until = document.createElement("div");
           until.className = "until";
           if (s.busy && s.current) {
-            until.innerHTML = `${fmtTime(s.current.start)}–${fmtTime(s.current.end)}`;
+            until.innerHTML = fmtRange(s.current);
           } else if (s.next) {
-            until.innerHTML = `${fmtTime(s.next.start)}–${fmtTime(s.next.end)}`;
+            until.innerHTML = fmtRange(s.next);
           } else {
             until.textContent = "";
           }
@@ -684,7 +739,7 @@
         const busyCount = statuses.filter((s) => s.busy).length;
         const freeCount = statuses.length - busyCount;
         const todayCount = bookings.filter(
-          (b) => matchRoomKey(b.room) && b.start.toDateString() === todayKey,
+          (b) => b.start.toDateString() === todayKey && matchRoomKey(b.room),
         ).length;
         document.getElementById("statAvail").textContent = freeCount;
         document.getElementById("statBusy").textContent = busyCount;
@@ -693,7 +748,6 @@
         document.getElementById("stats").style.display = "flex";
       }
 
-      // ===== Jadwal 7 hari ke depan =====
       const DAY_NAMES = [
         "Minggu",
         "Senin",
@@ -725,7 +779,6 @@
         const today = new Date();
         today.setHours(0, 0, 0, 0);
 
-        // hanya ikutkan booking yang cocok dengan salah satu dari 4 ruang resmi
         const validBookings = bookings.filter((b) => matchRoomKey(b.room));
 
         for (let i = 0; i < 7; i++) {
@@ -733,8 +786,13 @@
           d.setDate(d.getDate() + i);
           const dKey = d.toDateString();
 
+          const dayStart = new Date(d);
+          dayStart.setHours(0, 0, 0, 0);
+          const dayEnd = new Date(d);
+          dayEnd.setHours(23, 59, 59, 999);
+
           const dayBookings = validBookings
-            .filter((b) => b.start.toDateString() === dKey)
+            .filter((b) => b.start <= dayEnd && b.end >= dayStart)
             .sort((a, b) => a.start - b.start);
 
           const dayBlock = document.createElement("div");
@@ -754,11 +812,26 @@
                   (r) => r.key === matchRoomKey(b.room),
                 );
                 const roomName = roomDef ? roomDef.name : b.room;
+                const startsToday = b.start.toDateString() === dKey;
+                const endsToday = b.end.toDateString() === dKey;
+                const timeLabel =
+                  startsToday && endsToday
+                    ? `${fmtTime(b.start)}–${fmtTime(b.end)}`
+                    : startsToday
+                      ? `${fmtTime(b.start)} →`
+                      : endsToday
+                        ? `s/d ${fmtTime(b.end)}`
+                        : "Seharian";
+                const multi = b.multiDay
+                  ? ` <span style="color:var(--ink-faint)">(hari ke-${b.dayNo} dari ${b.dayTotal})</span>`
+                  : b.start.toDateString() !== b.end.toDateString()
+                    ? ` <span style="color:var(--ink-faint)">(multi-hari: ${b.start.getDate()} ${MONTHS_SHORT[b.start.getMonth()]} – ${b.end.getDate()} ${MONTHS_SHORT[b.end.getMonth()]})</span>`
+                    : "";
                 return `<div class="week-item">
-                  <div class="week-item-time">${fmtTime(b.start)}–${fmtTime(b.end)}</div>
+                  <div class="week-item-time">${timeLabel}</div>
                   <div>
                     <div class="week-item-room">${escapeHtml(roomName)}</div>
-                    <div class="week-item-agenda">${escapeHtml(b.nama)} — ${escapeHtml(b.agenda || "Tanpa agenda")}</div>
+                    <div class="week-item-agenda">${escapeHtml(b.nama)} — ${escapeHtml(b.agenda || "Tanpa agenda")}${multi}</div>
                   </div>
                 </div>`;
               })
