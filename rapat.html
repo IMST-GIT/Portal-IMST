@@ -568,15 +568,9 @@
         },
         {
           key: "batara",
-          name: "Ruang Rapat Batara Kresna",
+          name: "Ruang Rapat Kecil",
           capacity: null,
-          note: "Kantor Salak",
-        },
-        {
-          key: "cutmeutia",
-          name: "Ruang Rapat Cut Meutia",
-          capacity: null,
-          note: "Kantor Salak",
+          note: "Kantor Ringroad",
         },
       ];
 
@@ -590,9 +584,7 @@
           s.endsWith("wh")
         )
           return "warehouse";
-        if (s.includes("batara") || s.includes("kresna")) return "batara";
-        if (s.includes("cut meutia") || s.includes("meutia"))
-          return "cutmeutia";
+        if (s.includes("batara") || s.includes("kresna") || s.includes("kecil")) return "batara";
         return null;
       }
 
@@ -692,7 +684,7 @@
         const busyCount = statuses.filter((s) => s.busy).length;
         const freeCount = statuses.length - busyCount;
         const todayCount = bookings.filter(
-          (b) => b.start.toDateString() === todayKey,
+          (b) => matchRoomKey(b.room) && b.start.toDateString() === todayKey,
         ).length;
         document.getElementById("statAvail").textContent = freeCount;
         document.getElementById("statBusy").textContent = busyCount;
